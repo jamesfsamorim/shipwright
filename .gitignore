@@ -1,0 +1,5 @@
+node_modules/
+dist/
+.shipwright/
+*.log
+.DS_Store
