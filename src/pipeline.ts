@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { memoryDigest } from './memory.js';
 import { buildPrompt } from './prompt.js';
 import { nextStage, stageDef } from './stages.js';
 import { log, runDir, saveState } from './state.js';
@@ -28,6 +29,10 @@ export async function advance(state: RunState, deps: Deps): Promise<RunState> {
     }
     if (def.persona && state.agentCalls >= deps.config.budgets.agentCallsTotal) {
       return block(state, deps, `run used its total budget of ${state.agentCalls} agent calls`);
+    }
+    const costCap = deps.config.budgets.costUsdTotal;
+    if (def.persona && costCap !== undefined && (state.costUsd ?? 0) >= costCap) {
+      return block(state, deps, `run spent $${(state.costUsd ?? 0).toFixed(2)}, its cost budget is $${costCap.toFixed(2)}`);
     }
 
     rec.attempts += 1;
@@ -83,8 +88,11 @@ export async function advance(state: RunState, deps: Deps): Promise<RunState> {
 async function runAgentStage(state: RunState, deps: Deps, dir: string) {
   const def = stageDef(state.stage);
   const feedback = state.stage === 'implement' ? readIf(join(dir, 'review.md')) || readIf(join(dir, 'verify.log')) : undefined;
+  // Lessons from earlier runs only go to the planner: that is where they change decisions.
+  const lessons = state.stage === 'plan' && deps.config.memory ? memoryDigest(deps.repoRoot) : '';
   state.agentCalls += 1;
-  const res = await deps.agent.run({ prompt: buildPrompt(def, state, dir, feedback), cwd: state.worktree, runDir: dir, model: deps.config.model });
+  const res = await deps.agent.run({ prompt: buildPrompt(def, state, dir, feedback, lessons), cwd: state.worktree, runDir: dir, model: deps.config.model });
+  state.costUsd = (state.costUsd ?? 0) + (res.costUsd ?? 0);
   return res.ok ? { ok: true as const } : { ok: false as const, error: res.output.slice(0, 300) };
 }
 

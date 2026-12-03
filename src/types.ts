@@ -26,6 +26,8 @@ export interface Budgets {
   agentCallsTotal: number;
   /** Max review → implement round trips. */
   reviewLoops: number;
+  /** Max reported model spend (USD) for one run. Checked before every agent call. */
+  costUsdTotal?: number;
 }
 
 export interface Config {
@@ -37,6 +39,10 @@ export interface Config {
   model?: string;
   /** Where worktrees are created, relative to the repo root. */
   worktreeDir: string;
+  /** `watch`: how many inbox tasks one poll may start at once. */
+  maxParallel: number;
+  /** After a run ends, ask an agent for lessons and feed them to future plans. */
+  memory: boolean;
 }
 
 export interface StageRecord {
@@ -54,6 +60,12 @@ export interface RunState {
   agentCalls: number;
   reviewLoops: number;
   stages: Partial<Record<StageName, StageRecord>>;
+  /** Sum of the cost reported by every agent call in this run. */
+  costUsd?: number;
+  /** Inbox file this run was started from (watch mode). */
+  source?: string;
+  /** True once lessons from this run were saved, so they are never extracted twice. */
+  learned?: boolean;
   history: { at: string; event: string }[];
 }
 

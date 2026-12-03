@@ -18,6 +18,9 @@ Each stage is a fresh Claude Code session with one persona, a few skills, the ta
 - **Isolated.** Every run gets its own git worktree and branch, so runs can go in parallel without touching your checkout.
 - **Guarded.** A `PreToolUse` hook blocks writes outside the worktree, pushes, branch switches and destructive commands. It fails closed.
 - **Resumable.** Run state is saved atomically after every transition.
+- **Claimed once.** In watch mode every task is claimed atomically before it runs, so a duplicate task or a second watcher never starts the same work twice.
+- **Learns.** When a run ends, an agent writes short lessons; plain code saves them, and the next planner reads them.
+- **Cost-capped.** Reported spend is summed per run and checked before every agent call.
 
 ## Usage
 ```bash
@@ -29,17 +32,37 @@ shipwright run task.md           # or: shipwright run "add a logout button to th
 shipwright status <run-id>
 shipwright approve <run-id>      # after reading .shipwright/runs/<id>/plan.md
 shipwright resume <run-id>       # after fixing whatever blocked it
+shipwright watch                 # runs every new .shipwright/inbox/*.md, each task once
 ```
+
+### Watch mode
+Drop task files into `.shipwright/inbox/` (by hand, from a script, or from your issue tracker). Each poll claims up to `maxParallel` new tasks and starts them. A claim is an atomic `mkdir` keyed by a hash of the task's content: the same task in two files, a repeated poll, or two watchers racing for it all end in exactly one run. Claims live in `.shipwright/claims/<key>/claim.json` with the run id.
+
+### Lessons
+After a run is `done` or `blocked`, one agent call reads the run's history and writes up to five lessons to the run folder. Shipwright checks the file exists, copies it to `.shipwright/memory/`, and gives the newest lessons (capped at 4,000 characters) to future `plan` stages. Turn it off with `"memory": false`.
 
 `shipwright.config.json`:
 ```json
 {
   "baseBranch": "main",
   "verify": ["npm run lint", "npm run typecheck", "npm test"],
-  "budgets": { "attemptsPerStage": 2, "agentCallsTotal": 12, "reviewLoops": 2 },
-  "worktreeDir": "../.shipwright-worktrees"
+  "budgets": { "attemptsPerStage": 2, "agentCallsTotal": 12, "reviewLoops": 2, "costUsdTotal": 10 },
+  "worktreeDir": "../.shipwright-worktrees",
+  "maxParallel": 2,
+  "memory": true
 }
 ```
+
+Environment:
+- `SHIPWRIGHT_AGENT` runs any command as the agent instead of `claude` (prompt on stdin; JSON `{ok, output, costUsd}` or plain text on stdout).
+- `SHIPWRIGHT_GH` replaces the `gh` binary used to open the draft PR.
+- `SHIPWRIGHT_POLL_SECONDS` sets the watch interval (default 15).
+
+## Tests
+`npm test` runs three layers, none of them calling a real model:
+- **pipeline**: the state machine with an in-memory fake agent (gates, budgets, review loops).
+- **guard**: the hook itself, fed real tool calls (allowed writes, blocked commands, fails closed).
+- **end-to-end**: the real CLI against a throwaway git repo with a remote, real worktrees and the real `verify` step; only the agent and `gh` are fakes (`test/fixtures/`). It covers the full run to an opened PR, lessons reaching the next planner, watch-mode claims (including two racing watchers), blocking an agent that lies about its artifacts, and the cost budget.
 
 ## Layout
 - `src/` the orchestrator (pipeline, state, worktrees, agent runner, CLI)

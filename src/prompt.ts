@@ -13,7 +13,7 @@ function read(path: string): string {
  * Builds the prompt for one stage: persona + skills + task + artifacts from earlier stages.
  * Each stage gets only what it needs; nothing carries over implicitly between sessions.
  */
-export function buildPrompt(stage: StageDef, state: RunState, runDirPath: string, feedback?: string): string {
+export function buildPrompt(stage: StageDef, state: RunState, runDirPath: string, feedback?: string, lessons?: string): string {
   const persona = stage.persona ? read(join(PKG_ROOT, 'agents', `${stage.persona}.md`)) : '';
   const skills = stage.skills.map((s) => read(join(PKG_ROOT, 'skills', `${s}.md`))).filter(Boolean);
   const prior = ['plan.md', 'changes.md', 'verify.log', 'review.md']
@@ -24,6 +24,7 @@ export function buildPrompt(stage: StageDef, state: RunState, runDirPath: string
     persona,
     skills.length ? `# Skills\n\n${skills.join('\n\n---\n\n')}` : '',
     `# Task\n\n${state.task}`,
+    lessons ? `# Lessons from earlier runs in this repo\n\nUse them when they apply; ignore the ones that don't.\n\n${lessons}` : '',
     prior.length ? `# Earlier stages\n\n${prior.map((p) => `## ${p.f}\n\n${p.body}`).join('\n\n')}` : '',
     feedback ? `# Feedback to address\n\n${feedback}` : '',
     `# Contract\n\nYou are in stage "${stage.name}". Work only inside the current directory (a git worktree on branch ${state.branch}).\n` +

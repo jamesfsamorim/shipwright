@@ -5,8 +5,10 @@ import type { Config } from './types.js';
 export const DEFAULT_CONFIG: Config = {
   baseBranch: 'main',
   verify: [],
-  budgets: { attemptsPerStage: 2, agentCallsTotal: 12, reviewLoops: 2 },
+  budgets: { attemptsPerStage: 2, agentCallsTotal: 12, reviewLoops: 2, costUsdTotal: 10 },
   worktreeDir: '../.shipwright-worktrees',
+  maxParallel: 2,
+  memory: true,
 };
 
 export const CONFIG_FILE = 'shipwright.config.json';
