@@ -1,5 +1,7 @@
 # Shipwright
 
+[![CI](https://github.com/jamesfsamorim/shipwright/actions/workflows/ci.yml/badge.svg)](https://github.com/jamesfsamorim/shipwright/actions/workflows/ci.yml)
+
 A staged, guarded agent workflow that takes a task from intake to a reviewed pull request, for frontend and backend work alike.
 
 ```
@@ -10,6 +12,38 @@ task ─▶ plan ─▶ [human approves] ─▶ implement ─▶ verify ─▶ r
 ```
 
 Each stage is a fresh Claude Code session with one persona, a few skills, the task, and the artifacts of earlier stages. Nothing carries over implicitly, so every stage can be inspected and rerun.
+
+## What a run looks like
+Real output from the CLI (agent and `gh` faked, as in the end-to-end tests):
+
+```console
+$ shipwright run "Add a feature file"
+run 2026-12-03-ab2eed: awaiting-approval at implement (waiting for human approval after plan)
+review the artifacts, then: shipwright approve 2026-12-03-ab2eed
+
+$ shipwright approve 2026-12-03-ab2eed      # plan reviewed
+run 2026-12-03-ab2eed: awaiting-approval at pr (waiting for human approval after pr)
+
+$ shipwright approve 2026-12-03-ab2eed      # PR draft reviewed
+run 2026-12-03-ab2eed: done at pr (lessons saved to shared memory)
+
+$ shipwright status 2026-12-03-ab2eed
+2026-12-03-ab2eed  done  stage=pr  agent calls=5  cost=$2.10  branch=shipwright/2026-12-03-ab2eed
+  created worktree ../worktrees/2026-12-03-ab2eed
+  plan done
+  waiting for human approval after plan
+  approved by human
+  implement done
+  verify done
+  review done
+  pr done
+  waiting for human approval after pr
+  approved by human
+  opened draft PR https://github.test/acme/app/pull/1
+  lessons saved to shared memory
+```
+
+Every stage leaves its artifacts in `.shipwright/runs/<id>/` (`plan.md`, `changes.md`, `verify.log`, `review.md`, `pr.md`, `state.json`), so you can read exactly what each agent did and why.
 
 ## Principles
 - **Verify, don't trust.** A stage is finished when its artifact exists on disk, not when the agent says so. `verify` is plain code running the repo's own commands; no model decides whether tests pass.
